@@ -5,8 +5,16 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from itertools import chain
+from pathlib import Path
 import time
 from typing import Any
+
+from observation_gif import (
+    DEFAULT_GIF_FPS,
+    DEFAULT_IMAGE_SIZE,
+    save_observation_gif,
+)
 
 
 @dataclass
@@ -16,6 +24,7 @@ class RolloutStats:
     total_reward: float
     elapsed_s: float
     observation_checksum: int | None
+    saved_gif_path: Path | None = None
 
     @property
     def steps_per_second(self) -> float:
@@ -86,7 +95,13 @@ def block_until_ready(value: Any) -> None:
             block_until_ready(item)
 
 
-def make_scan_rollout_fn(env: Any, steps: int, *, force_observations: bool):
+def make_scan_rollout_fn(
+    env: Any,
+    steps: int,
+    *,
+    force_observations: bool,
+    collect_observations: bool,
+):
     import jax
     import jax.numpy as jnp
 
@@ -101,10 +116,15 @@ def make_scan_rollout_fn(env: Any, steps: int, *, force_observations: bool):
         return jnp.sum(obs.astype(jnp.uint32), dtype=jnp.uint32)
 
     def reset_state(reset_key):
-        _, state = env.reset(reset_key, maze_id)
+        obs, state = env.reset(reset_key, maze_id)
+        if collect_observations:
+            return obs, state
         return state
 
     def rollout(initial_state, key):
+        if collect_observations:
+            initial_obs, initial_state = initial_state
+
         def step(carry, _):
             state, key, total_reward, episodes_finished, checksum = carry
             key, action_key, reset_key = jax.random.split(key, 3)
@@ -119,24 +139,45 @@ def make_scan_rollout_fn(env: Any, steps: int, *, force_observations: bool):
             obs, next_state, reward, done, _ = env.step(state, action)
             checksum = checksum + observation_checksum(obs)
 
-            def reset_after_done(k):
-                reset_obs, reset_state = env.reset(k, maze_id)
-                return reset_state, observation_checksum(reset_obs)
+            if collect_observations:
 
-            def keep_next_state(k):
-                del k
-                return next_state, zero_checksum
+                def reset_after_done(k):
+                    reset_obs, reset_state = env.reset(k, maze_id)
+                    return reset_state, observation_checksum(reset_obs), reset_obs
 
-            state, reset_checksum = jax.lax.cond(
-                done,
-                reset_after_done,
-                keep_next_state,
-                reset_key,
-            )
+                def keep_next_state(k):
+                    del k
+                    return next_state, zero_checksum, obs
+
+                state, reset_checksum, next_obs = jax.lax.cond(
+                    done,
+                    reset_after_done,
+                    keep_next_state,
+                    reset_key,
+                )
+            else:
+
+                def reset_after_done(k):
+                    reset_obs, reset_state = env.reset(k, maze_id)
+                    return reset_state, observation_checksum(reset_obs)
+
+                def keep_next_state(k):
+                    del k
+                    return next_state, zero_checksum
+
+                state, reset_checksum = jax.lax.cond(
+                    done,
+                    reset_after_done,
+                    keep_next_state,
+                    reset_key,
+                )
             checksum = checksum + reset_checksum
             total_reward = total_reward + reward
             episodes_finished = episodes_finished + done.astype(jnp.int32)
-            return (state, key, total_reward, episodes_finished, checksum), None
+            next_carry = (state, key, total_reward, episodes_finished, checksum)
+            if collect_observations:
+                return next_carry, next_obs
+            return next_carry, None
 
         carry = (
             initial_state,
@@ -145,8 +186,10 @@ def make_scan_rollout_fn(env: Any, steps: int, *, force_observations: bool):
             jnp.asarray(0, dtype=jnp.int32),
             zero_checksum,
         )
-        final_carry, _ = jax.lax.scan(step, carry, xs=None, length=steps)
+        final_carry, observations = jax.lax.scan(step, carry, xs=None, length=steps)
         _, _, total_reward, episodes_finished, checksum = final_carry
+        if collect_observations:
+            return total_reward, episodes_finished, checksum, initial_obs, observations
         return total_reward, episodes_finished, checksum
 
     return rollout, reset_state
@@ -165,6 +208,7 @@ def run_rollout(args: argparse.Namespace) -> RolloutStats:
         env,
         args.steps,
         force_observations=not args.discard_observations,
+        collect_observations=args.save_gif is not None,
     )
     reset_fn = jax.jit(reset_state)
     rollout_fn = jax.jit(rollout)
@@ -191,13 +235,24 @@ def run_rollout(args: argparse.Namespace) -> RolloutStats:
         block_until_ready(outputs)
 
     elapsed_s = time.perf_counter() - started
-    total_reward, episodes_finished, checksum = outputs
+    if args.save_gif is not None:
+        total_reward, episodes_finished, checksum, initial_obs, observations = outputs
+        saved_gif_path = save_observation_gif(
+            args.save_gif,
+            chain((initial_obs,), observations),
+            fps=args.gif_fps,
+        )
+    else:
+        total_reward, episodes_finished, checksum = outputs
+        saved_gif_path = None
+
     return RolloutStats(
         steps=args.steps,
         episodes_finished=int(episodes_finished),
         total_reward=float(total_reward),
         elapsed_s=elapsed_s,
         observation_checksum=None if args.discard_observations else int(checksum),
+        saved_gif_path=saved_gif_path,
     )
 
 
@@ -254,6 +309,22 @@ def make_parser() -> argparse.ArgumentParser:
             "is included."
         ),
     )
+    parser.add_argument(
+        "--save-gif",
+        type=Path,
+        default=None,
+        help=(
+            "Save the rollout observations to a GIF. If neither --img-h nor "
+            "--img-w is set, GIF recording uses 64x64 observations to match "
+            "the agent image input."
+        ),
+    )
+    parser.add_argument(
+        "--gif-fps",
+        type=float,
+        default=DEFAULT_GIF_FPS,
+        help="Frames per second for --save-gif output.",
+    )
     return parser
 
 
@@ -267,6 +338,20 @@ def main() -> None:
         raise ValueError("--img-h must be at least 1")
     if args.img_w is not None and args.img_w < 1:
         raise ValueError("--img-w must be at least 1")
+    if args.gif_fps <= 0:
+        raise ValueError("--gif-fps must be positive")
+    if args.save_gif is not None:
+        if args.discard_observations:
+            raise ValueError(
+                "--save-gif cannot be combined with --discard-observations"
+            )
+        if args.img_h is None and args.img_w is None:
+            args.img_h = DEFAULT_IMAGE_SIZE
+            args.img_w = DEFAULT_IMAGE_SIZE
+        elif args.img_h is None:
+            args.img_h = args.img_w
+        if args.img_w is None:
+            args.img_w = args.img_h
 
     stats = run_rollout(args)
     print(f"maze: {args.maze}")
@@ -275,6 +360,8 @@ def main() -> None:
     print(f"total_reward: {stats.total_reward:.6f}")
     if stats.observation_checksum is not None:
         print(f"observation_checksum: {stats.observation_checksum}")
+    if stats.saved_gif_path is not None:
+        print(f"saved_gif: {stats.saved_gif_path}")
     print(f"elapsed_s: {stats.elapsed_s:.6f}")
     print(f"steps_per_second: {stats.steps_per_second:.2f}")
 

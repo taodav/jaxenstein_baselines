@@ -36,5 +36,24 @@ Miniworld:
   --env MiniWorld-Hallway-v0 \
   --steps 10000 \
   --obs-width 64 \
-  --obs-height 64
+  --obs-height 64 \
+  --save-gif runs/miniworld_random.gif
+```
+
+JAXENSTEIN:
+
+```bash
+.venv/bin/python scripts/random_policy_jaxenstein.py \
+  --maze simple \
+  --steps 10000 \
+  --save-gif runs/jaxenstein_random.gif
+```
+
+ViZDoom:
+
+```bash
+.venv/bin/python scripts/random_policy_vizdoom.py \
+  --env VizdoomMyWayHome-v1 \
+  --steps 10000 \
+  --save-gif runs/vizdoom_random.gif
 ```

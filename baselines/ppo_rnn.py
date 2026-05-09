@@ -64,6 +64,32 @@ def block_until_ready(value: Any) -> None:
             block_until_ready(item)
 
 
+def debug_update_callback(
+    seed_index: Any,
+    num_seeds: Any,
+    update: Any,
+    num_updates: Any,
+    avg_return: Any,
+    episodes: Any,
+) -> None:
+    seed_index_i = int(np.asarray(seed_index))
+    num_seeds_i = int(np.asarray(num_seeds))
+    update_i = int(np.asarray(update))
+    num_updates_i = int(np.asarray(num_updates))
+    avg_return_f = float(np.asarray(avg_return))
+    episodes_i = int(np.asarray(episodes))
+
+    percent_finished = 100.0 * update_i / num_updates_i if num_updates_i else 100.0
+    seed_prefix = f"seed={seed_index_i} " if num_seeds_i > 1 else ""
+    avg_return_text = "n/a" if episodes_i == 0 or not np.isfinite(avg_return_f) else f"{avg_return_f:.3f}"
+    print(
+        f"{seed_prefix}update {update_i}/{num_updates_i} "
+        f"({percent_finished:.1f}% finished): avg_return={avg_return_text} "
+        f"episodes={episodes_i}",
+        flush=True,
+    )
+
+
 class DataEfficientCNN(nn.Module):
     features_dim: int = 256
 
@@ -162,7 +188,7 @@ def make_train(config: dict[str, Any]):
     def init_hstate(batch_size: int) -> jax.Array:
         return jnp.zeros((2, batch_size, config["GRU_HIDDEN_SIZE"]), dtype=jnp.float32)
 
-    def train(rng: jax.Array) -> dict[str, Any]:
+    def train(rng: jax.Array, seed_index: jax.Array = jnp.asarray(0, dtype=jnp.int32)) -> dict[str, Any]:
         network = ActorCriticRNN(NUM_ACTIONS, config["CNN_FEATURES_DIM"], config["GRU_HIDDEN_SIZE"])
         rng, init_rng = jax.random.split(rng)
         init_obs = jnp.zeros((1, config["NUM_ENVS"], config["IMAGE_SIZE"], config["IMAGE_SIZE"], 3), dtype=jnp.uint8)
@@ -178,7 +204,7 @@ def make_train(config: dict[str, Any]):
         episode_returns = jnp.zeros((config["NUM_ENVS"],), dtype=jnp.float32)
         episode_lengths = jnp.zeros((config["NUM_ENVS"],), dtype=jnp.int32)
 
-        def update_step(runner_state: tuple[Any, ...], _: Any):
+        def update_step(runner_state: tuple[Any, ...], update_idx: jax.Array):
             def env_step(runner_state: tuple[Any, ...], _: Any):
                 train_state, env_state, last_obs, last_done, hstate, episode_returns, episode_lengths, rng = runner_state
                 rng, action_rng, reset_rng = jax.random.split(rng, 3)
@@ -259,10 +285,24 @@ def make_train(config: dict[str, Any]):
                 "returned_episode_lengths": traj_batch.returned_episode_length,
                 "loss": loss_info,
             }
+            if config.get("DEBUG", False):
+                episode_count = jnp.sum(traj_batch.returned_episode)
+                avg_return = jnp.sum(traj_batch.returned_episode_return) / jnp.maximum(episode_count, 1)
+                avg_return = jnp.where(episode_count > 0, avg_return, jnp.nan)
+                jax.debug.callback(
+                    debug_update_callback,
+                    seed_index,
+                    jnp.asarray(config.get("NUM_SEEDS", 1), dtype=jnp.int32),
+                    update_idx + 1,
+                    jnp.asarray(config["NUM_UPDATES"], dtype=jnp.int32),
+                    avg_return,
+                    episode_count,
+                    ordered=True,
+                )
             return runner_state, metrics
 
         runner_state = (train_state, env_state, obsv, jnp.zeros((config["NUM_ENVS"],), dtype=bool), init_hstate(config["NUM_ENVS"]), episode_returns, episode_lengths, rng)
-        runner_state, metrics = jax.lax.scan(update_step, runner_state, None, config["NUM_UPDATES"])
+        runner_state, metrics = jax.lax.scan(update_step, runner_state, jnp.arange(config["NUM_UPDATES"]))
         return {"runner_state": runner_state, "metrics": metrics}
 
     return train
@@ -290,6 +330,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gru-hidden-size", type=int, default=256)
     parser.add_argument("--cnn-features-dim", type=int, default=256)
     parser.add_argument("--update-log-freq", type=int, default=1)
+    parser.add_argument("--debug", action="store_true", help="Print live per-update JAX debug callback metrics.")
     return parser
 
 
@@ -310,6 +351,8 @@ def args_to_config(args: argparse.Namespace) -> dict[str, Any]:
         "IMAGE_SIZE": args.image_size,
         "GRU_HIDDEN_SIZE": args.gru_hidden_size,
         "CNN_FEATURES_DIM": args.cnn_features_dim,
+        "NUM_SEEDS": args.num_seeds,
+        "DEBUG": args.debug,
     }
 
 
@@ -383,14 +426,15 @@ def train(args: argparse.Namespace) -> TrainingResult:
     config["NUM_MINIBATCHES"] = config["NUM_ENVS"]
 
     seed_rngs = jax.random.split(jax.random.PRNGKey(args.seed), args.num_seeds)
-    train_many = jax.jit(jax.vmap(train_fn))
+    seed_indices = jnp.arange(args.num_seeds, dtype=jnp.int32)
+    train_many = jax.jit(jax.vmap(train_fn, in_axes=(0, 0)))
 
     compile_started = time.perf_counter()
-    compiled_train = train_many.lower(seed_rngs).compile()
+    compiled_train = train_many.lower(seed_rngs, seed_indices).compile()
     compile_time_s = time.perf_counter() - compile_started
 
     training_started = time.perf_counter()
-    out = compiled_train(seed_rngs)
+    out = compiled_train(seed_rngs, seed_indices)
     block_until_ready(out)
     training_time_s = time.perf_counter() - training_started
     total_time_s = compile_time_s + training_time_s

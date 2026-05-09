@@ -1323,6 +1323,9 @@ experiment = [
     { name = "onager" },
     { name = "typed-argument-parser" },
 ]
+miniworld = [
+    { name = "miniworld" },
+]
 tpu = [
     { name = "jax", version = "0.6.2", source = { registry = "https://pypi.org/simple" }, extra = ["tpu"], marker = "python_full_version < '3.11' and sys_platform == 'linux'" },
     { name = "jax", version = "0.10.0", source = { registry = "https://pypi.org/simple" }, extra = ["tpu"], marker = "python_full_version >= '3.11' and sys_platform == 'linux'" },
@@ -1342,6 +1345,7 @@ requires-dist = [
     { name = "jax", extras = ["cuda12"], marker = "sys_platform == 'linux' and extra == 'cuda12'", specifier = ">=0.6.2" },
     { name = "jax", extras = ["tpu"], marker = "sys_platform == 'linux' and extra == 'tpu'", specifier = ">=0.6.2" },
     { name = "jaxenstein", editable = "../jaxenstein" },
+    { name = "miniworld", marker = "extra == 'miniworld'", specifier = ">=2.1.0" },
     { name = "numpy", specifier = ">=1.26.0" },
     { name = "onager", marker = "extra == 'experiment'", git = "https://github.com/taodav/onager.git" },
     { name = "optax", specifier = ">=0.2.6" },
@@ -1358,7 +1362,7 @@ requires-dist = [
     { name = "typed-argument-parser", marker = "extra == 'experiment'", specifier = ">=1.11.0" },
     { name = "vizdoom", marker = "extra == 'vizdoom'", specifier = ">=1.3.0" },
 ]
-provides-extras = ["vizdoom", "cuda12", "tpu", "brax", "dev", "experiment", "cu128"]
+provides-extras = ["vizdoom", "miniworld", "cuda12", "tpu", "brax", "dev", "experiment", "cu128"]
 
 [[package]]
 name = "jaxlib"
@@ -1810,6 +1814,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec958cb99bd3efefba235e65cdeb9c84d24a8293ba1d90/mdurl-0.1.2.tar.gz", hash = "sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba", size = 8729, upload-time = "2022-08-14T12:40:10.846Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8", size = 9979, upload-time = "2022-08-14T12:40:09.779Z" },
+]
+
+[[package]]
+name = "miniworld"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "gymnasium" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pyglet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f2/30/dc75cec7825ec9bce7a0f74adbdff8ebf1b4fb20f05867e8e22b05ba95f2/miniworld-2.1.0.tar.gz", hash = "sha256:68f7dca89d250629fbfd41085888532a9802f832a5a780f86e1e8f29c9055b52", size = 38656786, upload-time = "2025-01-12T11:39:37.012Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/67/06/aeaccd9a7d9de81aa4eb724d8d6bd3575118aa3b2e45a445b02273ed24b0/miniworld-2.1.0-py3-none-any.whl", hash = "sha256:40d7d241f7e0067d9280af38520269fca119bd65fca7f3fea373f39412b6e98f", size = 39431189, upload-time = "2025-01-12T11:39:29.107Z" },
 ]
 
 [[package]]
@@ -2786,6 +2805,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/1c/da/1506934539127781ea52bd826ceb620c4a7456c52bd5410d12259a95741c/pygame_ce-2.5.7-pp311-pypy311_pp73-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:01c48daf8fccb66e8750d5d26bf20e3f0dc484a5f7748fa98fd7e2ac69a2f7f5", size = 13186464, upload-time = "2026-03-02T09:26:51.784Z" },
     { url = "https://files.pythonhosted.org/packages/a6/6f/4ba6bd545113767ea1fc8204d2d6616fd749bb4f931c5357f90adf45ddd7/pygame_ce-2.5.7-pp311-pypy311_pp73-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:8ac7120a6c39c042abdc6bd2f5491f7121936c68c425235b52dc451ed9583dbf", size = 12767531, upload-time = "2026-03-02T09:26:54.314Z" },
     { url = "https://files.pythonhosted.org/packages/21/e8/5e3782901f10ce39724797b4ed48138da69ce03332dde7bc21c15475684f/pygame_ce-2.5.7-pp311-pypy311_pp73-win_amd64.whl", hash = "sha256:d79c4f961ffa89183380c4284914ed2f693591baec7fb92e42f05857dd8664bd", size = 10376956, upload-time = "2026-03-02T09:26:56.724Z" },
+]
+
+[[package]]
+name = "pyglet"
+version = "1.5.31"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f7/c0/59130a7edbcc8f84e35870b00a712538ca05415ff02d17181277b8ef8f05/pyglet-1.5.31.zip", hash = "sha256:a5e422b4c27b0fc99e92103bf493109cca5c18143583b868b3b4631a98ae9417", size = 6900712, upload-time = "2024-12-24T07:10:58.022Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e2/43/46aa0ab49f2f5145d201780c7595cf0c305fb4fb5d00d6639792a3d0e770/pyglet-1.5.31-py3-none-any.whl", hash = "sha256:f68413564bbec380e4815898fef0fb7a4a494dc3f8718bfbf28ce2a802634c88", size = 1143660, upload-time = "2024-12-24T07:10:50.769Z" },
 ]
 
 [[package]]
