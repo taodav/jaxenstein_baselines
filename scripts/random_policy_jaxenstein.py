@@ -10,7 +10,7 @@ from pathlib import Path
 import time
 from typing import Any
 
-from observation_gif import (
+from baselines.observation_gif import (
     DEFAULT_GIF_FPS,
     DEFAULT_IMAGE_SIZE,
     save_observation_gif,

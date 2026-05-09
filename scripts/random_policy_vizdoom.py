@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from observation_gif import (
+from baselines.observation_gif import (
     DEFAULT_GIF_FPS,
     DEFAULT_IMAGE_SIZE,
     ObservationGifRecorder,

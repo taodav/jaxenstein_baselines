@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from observation_gif import DEFAULT_GIF_FPS, ObservationGifRecorder
+from baselines.observation_gif import DEFAULT_GIF_FPS, ObservationGifRecorder
 
 
 DEFAULT_ENV_ID = "MiniWorld-Hallway-v0"
