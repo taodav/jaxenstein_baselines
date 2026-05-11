@@ -42,6 +42,6 @@ def make_hparams(
         args.update(overrides)
     return {
         "file_name": f"runs_{experiment_name}.txt",
-        "command": f".venv/bin/python main.py --algorithm {algorithm}",
+        "command": f"uv run python main.py --algorithm {algorithm}",
         "args": [{**args, "study_name": experiment_name}],
     }

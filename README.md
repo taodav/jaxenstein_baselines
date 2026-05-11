@@ -6,7 +6,7 @@ Baselines for the JAXENSTEIN environment.
 SB3 ViZDoom baseline:
 
 ```bash
-.venv/bin/python -m scripts.train_sb3_recurrent_ppo_vizdoom \
+uv run python -m scripts.train_sb3_recurrent_ppo_vizdoom \
   --env VizdoomMyWayHome-v1 \
   --total-timesteps 1000000 \
   --n-envs 8 \
@@ -19,7 +19,7 @@ SB3 ViZDoom baseline:
 JAXENSTEIN baseline:
 
 ```bash
-.venv/bin/python -m baselines.ppo_rnn \
+uv run python main.py --algorithm ppo \
   --maze my-way-home \
   --total-timesteps 1000000 \
   --n-envs 8 \
@@ -32,13 +32,13 @@ JAXENSTEIN baseline:
 Simplified intrinsic-reward variants use the same JAXENSTEIN runner shape:
 
 ```bash
-.venv/bin/python -m baselines.ppo_rnd \
+uv run python main.py --algorithm rnd \
   --maze my-way-home \
   --total-timesteps 1000000 \
   --n-envs 8 \
   --num-seeds 1
 
-.venv/bin/python -m baselines.ppo_icm \
+uv run python main.py --algorithm icm \
   --maze my-way-home \
   --total-timesteps 1000000 \
   --n-envs 8 \
@@ -63,9 +63,9 @@ sets cover `key-door`, `my-way-home`, and `dmlab-static-01`, with PPO, PPO+RND,
 and PPO+ICM configs for each.
 
 ```bash
-.venv/bin/python scripts/write_jobs.py scripts/hyperparams/key-door
-.venv/bin/python scripts/best_hyperparams_batch.py results/key-door
-MPLCONFIGDIR=/tmp/mpl .venv/bin/python scripts/plot/plot_env_best_hyperparams.py results/key-door
+uv run python scripts/write_jobs.py scripts/hyperparams/key-door
+uv run python scripts/best_hyperparams_batch.py results/key-door
+MPLCONFIGDIR=/tmp/mpl uv run python scripts/plot/plot_env_best_hyperparams.py results/key-door
 ```
 
 For launch helpers, see `scripts/launch/README.md`. Use `--dry-run` before
@@ -82,7 +82,7 @@ the model and monitor files are saved in that same `n_envs_<N>` directory.
 Craftax-style worker scaling over 1M learning steps:
 
 ```bash
-.venv/bin/python -m scripts.run_worker_scaling_sweep \
+uv run python -m scripts.run_worker_scaling_sweep \
   --study-name craftax_worker_scaling \
   --n-envs 1 2 4 8 16 32 64 \
   --total-timesteps 1000000 \
@@ -102,7 +102,7 @@ Equivalent manual commands:
 study_name=craftax_worker_scaling
 
 for n_envs in 1 2 4 8 16 32 64; do
-  .venv/bin/python -m baselines.ppo_rnn \
+  uv run python main.py --algorithm ppo \
     --maze my-way-home \
     --total-timesteps 1000000 \
     --n-envs "${n_envs}" \
@@ -113,7 +113,7 @@ for n_envs in 1 2 4 8 16 32 64; do
 done
 
 for n_envs in 1 2 4 8 16 32 64; do
-  .venv/bin/python -m scripts.train_sb3_recurrent_ppo_vizdoom \
+  uv run python -m scripts.train_sb3_recurrent_ppo_vizdoom \
     --env VizdoomMyWayHome-v1 \
     --total-timesteps 1000000 \
     --n-envs "${n_envs}" \
@@ -129,7 +129,7 @@ done
 Miniworld:
 
 ```bash
-.venv/bin/python -m scripts.random_policy_miniworld \
+uv run python -m scripts.random_policy_miniworld \
   --env MiniWorld-Hallway-v0 \
   --steps 10000 \
   --obs-width 64 \
@@ -140,7 +140,7 @@ Miniworld:
 JAXENSTEIN:
 
 ```bash
-.venv/bin/python -m scripts.random_policy_jaxenstein \
+uv run python -m scripts.random_policy_jaxenstein \
   --maze simple \
   --steps 10000 \
   --save-gif runs/jaxenstein_random.gif
@@ -149,7 +149,7 @@ JAXENSTEIN:
 ViZDoom:
 
 ```bash
-.venv/bin/python -m scripts.random_policy_vizdoom \
+uv run python -m scripts.random_policy_vizdoom \
   --env VizdoomMyWayHome-v1 \
   --steps 10000 \
   --save-gif runs/vizdoom_random.gif

@@ -110,8 +110,9 @@ def build_command(args: argparse.Namespace, benchmark: str, n_envs: int) -> list
     if benchmark == "jaxenstein":
         return [
             args.python,
-            "-m",
-            "baselines.ppo_rnn",
+            "main.py",
+            "--algorithm",
+            "ppo",
             "--maze",
             args.jax_maze,
             "--total-timesteps",
