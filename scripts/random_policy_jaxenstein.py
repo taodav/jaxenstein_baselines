@@ -107,7 +107,6 @@ def make_scan_rollout_fn(
 
     from jes import NUM_ACTIONS
 
-    maze_id = jnp.asarray(0, dtype=jnp.int32)
     zero_checksum = jnp.asarray(0, dtype=jnp.uint32)
 
     def observation_checksum(obs):
@@ -116,7 +115,7 @@ def make_scan_rollout_fn(
         return jnp.sum(obs.astype(jnp.uint32), dtype=jnp.uint32)
 
     def reset_state(reset_key):
-        obs, state = env.reset(reset_key, maze_id)
+        obs, state = env.reset(reset_key)
         if collect_observations:
             return obs, state
         return state
@@ -142,7 +141,7 @@ def make_scan_rollout_fn(
             if collect_observations:
 
                 def reset_after_done(k):
-                    reset_obs, reset_state = env.reset(k, maze_id)
+                    reset_obs, reset_state = env.reset(k)
                     return reset_state, observation_checksum(reset_obs), reset_obs
 
                 def keep_next_state(k):
@@ -158,7 +157,7 @@ def make_scan_rollout_fn(
             else:
 
                 def reset_after_done(k):
-                    reset_obs, reset_state = env.reset(k, maze_id)
+                    reset_obs, reset_state = env.reset(k)
                     return reset_state, observation_checksum(reset_obs)
 
                 def keep_next_state(k):

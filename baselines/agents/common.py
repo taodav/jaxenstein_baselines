@@ -185,11 +185,11 @@ def make_jaxenstein_env(maze_name: str, image_size: int) -> Any:
     return RayMazeEnv.from_ascii([MAPS_BY_NAME[maze_name]], **render_kwargs)
 
 
-def make_logged_jaxenstein_env(maze_name: str, image_size: int, gamma: float, maze_id: int = 0) -> Any:
+def make_logged_jaxenstein_env(maze_name: str, image_size: int, gamma: float) -> Any:
     from baselines.wrappers import JaxensteinGymnaxWrapper, LogWrapper
 
     return LogWrapper(
-        JaxensteinGymnaxWrapper(make_jaxenstein_env(maze_name, image_size), maze_id=maze_id),
+        JaxensteinGymnaxWrapper(make_jaxenstein_env(maze_name, image_size)),
         gamma=gamma,
     )
 

@@ -23,14 +23,6 @@ class GymnaxWrapper(object):
 class JaxensteinGymnaxWrapper(GymnaxWrapper):
     """Adapt JAXENSTEIN's native API to the Gymnax reset/step convention."""
 
-    def __init__(self, env, maze_id: int = 0):
-        super().__init__(env)
-        self.maze_id = int(maze_id)
-
-    def _maze_id(self, params=None):
-        value = self.maze_id if params is None else params
-        return jnp.asarray(value, dtype=jnp.int32)
-
     def action_space(self, params=None) -> spaces.Discrete:
         from jes import NUM_ACTIONS
 
@@ -48,7 +40,8 @@ class JaxensteinGymnaxWrapper(GymnaxWrapper):
 
     @partial(jax.jit, static_argnums=(0,))
     def reset(self, key: chex.PRNGKey, params: Optional[Any] = None):
-        return self._env.reset(key, self._maze_id(params))
+        del params
+        return self._env.reset(key)
 
     @partial(jax.jit, static_argnums=(0,))
     def step(self, key, state, action, params: Optional[Any] = None):
