@@ -23,6 +23,9 @@ class TrainingResult:
     results_path: Path
     requested_timesteps: int
     completed_timesteps: int
+    num_updates: int
+    expected_num_updates: int
+    compile_time_s: float
     training_time_s: float
 
     @property
@@ -49,7 +52,11 @@ def save_results(
     *,
     path: Path,
     args: argparse.Namespace,
+    output_dir: Path,
     completed_timesteps: int,
+    num_updates: int,
+    expected_num_updates: int,
+    compile_time_s: float,
     training_time_s: float,
     logs: list[dict[str, Any]],
 ) -> None:
@@ -61,13 +68,37 @@ def save_results(
     data = {
         "args": args_dict,
         "env": args.env,
+        "study_name": args.study_name,
+        "output_dir": str(output_dir),
+        "device": {
+            "requested": args.device,
+            "actual": str(model.device),
+        },
+        "num_updates": num_updates,
+        "expected_num_updates": expected_num_updates,
+        "rollout_steps_per_update": args.n_steps,
+        "envs_per_update": args.n_envs,
         "completed_timesteps": completed_timesteps,
         "timing": {
+            "compile_time_s": compile_time_s,
+            "compile_time": format_duration(compile_time_s),
             "training_time_s": training_time_s,
             "training_time": format_duration(training_time_s),
+            "total_time_s": compile_time_s + training_time_s,
+            "total_time": format_duration(compile_time_s + training_time_s),
             "steps_per_second": (
                 completed_timesteps / training_time_s
                 if training_time_s
+                else float("inf")
+            ),
+            "steps_per_second_excluding_compile": (
+                completed_timesteps / training_time_s
+                if training_time_s
+                else float("inf")
+            ),
+            "steps_per_second_including_compile": (
+                completed_timesteps / (compile_time_s + training_time_s)
+                if compile_time_s + training_time_s
                 else float("inf")
             ),
         },
@@ -181,7 +212,10 @@ def make_single_env(
     image_size: int,
     seed: int | None,
 ) -> Any:
-    from random_policy_vizdoom import make_vizdoom_env
+    try:
+        from scripts.random_policy_vizdoom import make_vizdoom_env
+    except ImportError:
+        from random_policy_vizdoom import make_vizdoom_env
 
     env = make_vizdoom_env(env_id, render=False)
     env = screen_only_observation(env)
@@ -283,6 +317,14 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-envs", type=int, default=8)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--run-dir", type=Path, default=DEFAULT_RUN_DIR)
+    parser.add_argument(
+        "--study-name",
+        default=None,
+        help=(
+            "Optional study subdirectory under --run-dir. When set, outputs "
+            "are written to --run-dir/<study-name>/n_envs_<N>."
+        ),
+    )
     parser.add_argument("--save-path", type=Path, default=None)
     parser.add_argument("--results-path", type=Path, default=None)
     parser.add_argument("--image-size", type=int, default=DEFAULT_IMAGE_SIZE)
@@ -304,14 +346,28 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_run_dir(args: argparse.Namespace) -> Path:
+    run_dir = args.run_dir.expanduser()
+    if args.study_name is None:
+        return run_dir
+
+    study_name = args.study_name.strip()
+    if not study_name:
+        raise ValueError("--study-name must not be empty")
+    return run_dir / study_name / f"n_envs_{args.n_envs}"
+
+
 def train(args: argparse.Namespace) -> TrainingResult:
     from sb3_contrib import RecurrentPPO
 
     from baselines.sb3_gru import CnnGruPolicy, DataEfficientCNN
 
     LoggingRecurrentPPO = make_logging_recurrent_ppo(RecurrentPPO)
+    expected_num_updates = int(
+        np.ceil(args.total_timesteps / (args.n_steps * args.n_envs))
+    )
 
-    run_dir = args.run_dir.expanduser()
+    run_dir = resolve_run_dir(args)
     run_dir.mkdir(parents=True, exist_ok=True)
 
     train_env = make_vector_env(
@@ -378,7 +434,11 @@ def train(args: argparse.Namespace) -> TrainingResult:
         save_results(
             path=results_path,
             args=args,
+            output_dir=run_dir,
             completed_timesteps=model.num_timesteps,
+            num_updates=model.rollout_update_count,
+            expected_num_updates=expected_num_updates,
+            compile_time_s=0.0,
             training_time_s=training_time_s,
             logs=model.saved_update_logs,
         )
@@ -389,6 +449,9 @@ def train(args: argparse.Namespace) -> TrainingResult:
             results_path=results_path,
             requested_timesteps=args.total_timesteps,
             completed_timesteps=model.num_timesteps,
+            num_updates=model.rollout_update_count,
+            expected_num_updates=expected_num_updates,
+            compile_time_s=0.0,
             training_time_s=training_time_s,
         )
     finally:
@@ -398,8 +461,10 @@ def train(args: argparse.Namespace) -> TrainingResult:
 def main() -> None:
     args = make_parser().parse_args()
     result = train(args)
+    print(f"compile_time_s: {result.compile_time_s:.6f}")
     print(f"training_time_s: {result.training_time_s:.6f}")
     print(f"training_time: {result.training_time}")
+    print(f"num_updates: {result.num_updates}")
     print(f"Saved results to {result.results_path}")
     print(f"Saved final model to {result.saved_path}")
 

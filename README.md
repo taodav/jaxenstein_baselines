@@ -6,13 +6,14 @@ Baselines for the JAXENSTEIN environment.
 SB3 ViZDoom baseline:
 
 ```bash
-.venv/bin/python scripts/train_sb3_recurrent_ppo_vizdoom.py \
+.venv/bin/python -m scripts.train_sb3_recurrent_ppo_vizdoom \
   --env VizdoomMyWayHome-v1 \
   --total-timesteps 1000000 \
   --n-envs 8 \
   --device cuda \
   --update-log-freq 1 \
-  --run-dir runs/sb3_recurrent_ppo_vizdoom_1m
+  --run-dir runs/sb3_recurrent_ppo_vizdoom_1m \
+  --study-name craftax_worker_scaling
 ```
 
 JAXENSTEIN baseline:
@@ -24,7 +25,57 @@ JAXENSTEIN baseline:
   --n-envs 8 \
   --num-seeds 1 \
   --update-log-freq 1 \
-  --run-dir runs/jax_ppo_rnn_jaxenstein_1m
+  --run-dir runs/jax_ppo_rnn_jaxenstein_1m \
+  --study-name craftax_worker_scaling
+```
+
+With `--study-name`, outputs are nested as
+`<run-dir>/<study-name>/n_envs_<N>/results.json`. For SB3, the model and
+monitor files are saved in that same `n_envs_<N>` directory.
+
+Craftax-style worker scaling over 1M learning steps:
+
+```bash
+.venv/bin/python -m scripts.run_worker_scaling_sweep \
+  --study-name craftax_worker_scaling \
+  --n-envs 1 2 4 8 16 32 64 \
+  --total-timesteps 1000000 \
+  --n-steps 128 \
+  --vizdoom-device cuda
+```
+
+This alternates JAXENSTEIN and ViZDoom runs, skips completed
+`results.json` files, stops each benchmark on the first failing worker count,
+uses the same number of PPO updates for both implementations at each worker
+count, and writes `runs/craftax_worker_scaling_worker_scaling.csv` plus
+`runs/craftax_worker_scaling_worker_scaling.png`.
+
+Equivalent manual commands:
+
+```bash
+study_name=craftax_worker_scaling
+
+for n_envs in 1 2 4 8 16 32 64; do
+  .venv/bin/python -m baselines.ppo_rnn \
+    --maze my-way-home \
+    --total-timesteps 1000000 \
+    --n-envs "${n_envs}" \
+    --num-seeds 1 \
+    --update-log-freq 1 \
+    --run-dir runs/jax_ppo_rnn_jaxenstein_1m \
+    --study-name "${study_name}" || break
+done
+
+for n_envs in 1 2 4 8 16 32 64; do
+  .venv/bin/python -m scripts.train_sb3_recurrent_ppo_vizdoom \
+    --env VizdoomMyWayHome-v1 \
+    --total-timesteps 1000000 \
+    --n-envs "${n_envs}" \
+    --device cuda \
+    --update-log-freq 1 \
+    --run-dir runs/sb3_recurrent_ppo_vizdoom_1m \
+    --study-name "${study_name}" || break
+done
 ```
 
 ## Random Policy Timing Runs

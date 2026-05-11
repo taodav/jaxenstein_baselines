@@ -316,6 +316,14 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-envs", type=int, default=8)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--run-dir", type=Path, default=DEFAULT_RUN_DIR)
+    parser.add_argument(
+        "--study-name",
+        default=None,
+        help=(
+            "Optional study subdirectory under --run-dir. When set, outputs "
+            "are written to --run-dir/<study-name>/n_envs_<N>."
+        ),
+    )
     parser.add_argument("--results-path", type=Path, default=None)
     parser.add_argument("--image-size", type=int, default=DEFAULT_IMAGE_SIZE)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
@@ -332,6 +340,17 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--update-log-freq", type=int, default=1)
     parser.add_argument("--debug", action="store_true", help="Print live per-update JAX debug callback metrics.")
     return parser
+
+
+def resolve_run_dir(args: argparse.Namespace) -> Path:
+    run_dir = args.run_dir.expanduser()
+    if args.study_name is None:
+        return run_dir
+
+    study_name = args.study_name.strip()
+    if not study_name:
+        raise ValueError("--study-name must not be empty")
+    return run_dir / study_name / f"n_envs_{args.n_envs}"
 
 
 def args_to_config(args: argparse.Namespace) -> dict[str, Any]:
@@ -391,7 +410,15 @@ def build_logs(out: dict[str, Any], config: dict[str, Any], update_log_freq: int
     return logs
 
 
-def save_results(path: Path, args: argparse.Namespace, config: dict[str, Any], timing: dict[str, Any], logs: list[dict[str, Any]]) -> None:
+def save_results(
+    path: Path,
+    args: argparse.Namespace,
+    config: dict[str, Any],
+    timing: dict[str, Any],
+    logs: list[dict[str, Any]],
+    output_dir: Path,
+    device_info: dict[str, Any],
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     args_dict = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     path.write_text(
@@ -399,10 +426,22 @@ def save_results(path: Path, args: argparse.Namespace, config: dict[str, Any], t
             {
                 "args": args_dict,
                 "env": "jaxenstein",
+                "study_name": args.study_name,
+                "output_dir": str(output_dir),
+                "device": device_info,
                 "rnn_type": "gru",
                 "cnn": "data-efficient",
                 "image_normalization": "uint8_div_255_in_network",
                 "frame_stacking": False,
+                "num_updates": config["NUM_UPDATES"],
+                "expected_num_updates": int(
+                    np.ceil(
+                        config["TOTAL_TIMESTEPS"]
+                        / (config["NUM_STEPS"] * config["NUM_ENVS"])
+                    )
+                ),
+                "rollout_steps_per_update": config["NUM_STEPS"],
+                "envs_per_update": config["NUM_ENVS"],
                 "completed_timesteps_per_seed": config["COMPLETED_TIMESTEPS"],
                 "aggregate_completed_timesteps": config["COMPLETED_TIMESTEPS"] * args.num_seeds,
                 "timing": timing,
@@ -416,6 +455,17 @@ def save_results(path: Path, args: argparse.Namespace, config: dict[str, Any], t
 
 
 def train(args: argparse.Namespace) -> TrainingResult:
+    run_dir = resolve_run_dir(args)
+    device_info = {
+        "backend": jax.default_backend(),
+        "devices": [str(device) for device in jax.devices()],
+    }
+    print(
+        "jax_backend: "
+        f"{device_info['backend']} "
+        f"devices={', '.join(device_info['devices'])}",
+        flush=True,
+    )
     config = args_to_config(args)
     train_fn = make_train(config)
     config = dict(config)
@@ -447,9 +497,18 @@ def train(args: argparse.Namespace) -> TrainingResult:
         "total_time_s": total_time_s,
         "total_time": format_duration(total_time_s),
         "steps_per_second_excluding_compile": config["COMPLETED_TIMESTEPS"] * args.num_seeds / training_time_s if training_time_s else float("inf"),
+        "steps_per_second_including_compile": config["COMPLETED_TIMESTEPS"] * args.num_seeds / total_time_s if total_time_s else float("inf"),
     }
-    results_path = (args.results_path or args.run_dir / "results.json").expanduser()
-    save_results(results_path, args, config, timing, build_logs(out, config, args.update_log_freq))
+    results_path = (args.results_path or run_dir / "results.json").expanduser()
+    save_results(
+        results_path,
+        args,
+        config,
+        timing,
+        build_logs(out, config, args.update_log_freq),
+        run_dir,
+        device_info,
+    )
     return TrainingResult(results_path, config["COMPLETED_TIMESTEPS"], args.num_seeds, compile_time_s, training_time_s)
 
 
