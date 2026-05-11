@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 
 from baselines.utils.best_hyperparams_plotting import (
     ALGORITHM_ORDER,
+    ERROR_BANDS,
     METRIC_KEYS,
     SELECTION_KEYS,
     build_series_entry,
@@ -29,30 +30,66 @@ def _series_sort_key(entry: dict[str, object]) -> tuple[int, str]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("env_results_dir", type=Path)
-    parser.add_argument("--selection", choices=sorted(SELECTION_KEYS), default="undiscounted")
-    parser.add_argument("--metric", choices=sorted(METRIC_KEYS), default=None)
+    parser.add_argument(
+        "--selection",
+        choices=sorted(SELECTION_KEYS),
+        default="discounted",
+        help="Which saved winner to plot.",
+    )
+    parser.add_argument(
+        "--metric",
+        choices=sorted(METRIC_KEYS),
+        default=None,
+        help="Which return metric to plot. Default: match --selection.",
+    )
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--title", type=str, default=None)
     parser.add_argument("--individual-runs", action="store_true")
-    parser.add_argument("--smoothing-window", type=int, default=1)
+    parser.add_argument(
+        "--error-band",
+        choices=sorted(ERROR_BANDS),
+        default="ci95",
+        help="Cross-seed uncertainty band to draw around each series.",
+    )
+    parser.add_argument(
+        "--smoothing-window",
+        type=int,
+        default=1,
+        help="Trailing moving-average window in logged points. Use 1 to disable smoothing.",
+    )
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args()
 
     env_results_dir = args.env_results_dir.expanduser().resolve()
     metric_name = args.metric or args.selection
+    if args.smoothing_window < 1:
+        raise ValueError("--smoothing-window must be at least 1.")
+
     artifact_dirs = iter_latest_artifact_dirs(env_results_dir)
     if not artifact_dirs:
         raise ValueError(f"No experiment artifact directories found in {env_results_dir}.")
 
     best_hyperparam_paths = []
+    missing_paths = []
     for artifact_dir in artifact_dirs:
         payload_path = artifact_dir / "best_hyperparams.npy"
-        if not payload_path.is_file():
-            raise ValueError(f"Missing {payload_path}. Run scripts/best_hyperparams_batch.py first.")
-        best_hyperparam_paths.append(payload_path)
+        if payload_path.is_file():
+            best_hyperparam_paths.append(payload_path)
+        else:
+            missing_paths.append(payload_path)
+    if missing_paths:
+        missing_display = ", ".join(str(path) for path in missing_paths)
+        raise ValueError(
+            "Missing best_hyperparams.npy for latest launch artifact directories: "
+            f"{missing_display}"
+        )
 
     series_entries = [
-        build_series_entry(path, selection=args.selection, metric_name=metric_name)
+        build_series_entry(
+            path,
+            selection=args.selection,
+            metric_name=metric_name,
+        )
         for path in best_hyperparam_paths
     ]
     series_entries.sort(key=_series_sort_key)
@@ -63,8 +100,9 @@ def main() -> None:
         title=args.title,
         individual_runs=args.individual_runs,
         smoothing_window=args.smoothing_window,
+        error_band=args.error_band,
     )
-    output_path = args.output.expanduser().resolve() if args.output else _default_output_path(
+    output_path = args.output.expanduser().resolve() if args.output is not None else _default_output_path(
         env_results_dir,
         args.selection,
         metric_name,
@@ -72,6 +110,7 @@ def main() -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, bbox_inches="tight")
     print(f"Saved figure to {output_path}")
+
     if args.show:
         plt.show()
     else:

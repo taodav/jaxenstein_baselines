@@ -6,6 +6,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 from baselines.utils.best_hyperparams_plotting import (
+    ERROR_BANDS,
     METRIC_KEYS,
     SELECTION_KEYS,
     build_series_entry,
@@ -22,6 +23,12 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--title", type=str, default=None)
     parser.add_argument("--individual-runs", action="store_true")
+    parser.add_argument(
+        "--error-band",
+        choices=sorted(ERROR_BANDS),
+        default="ci95",
+        help="Cross-seed uncertainty band to draw around each series.",
+    )
     parser.add_argument("--smoothing-window", type=int, default=1)
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args()
@@ -43,6 +50,7 @@ def main() -> None:
         title=args.title,
         individual_runs=args.individual_runs,
         smoothing_window=args.smoothing_window,
+        error_band=args.error_band,
     )
     if args.output is not None:
         output_path = args.output.expanduser().resolve()

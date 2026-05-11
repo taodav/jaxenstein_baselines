@@ -142,9 +142,7 @@ def maybe_emit_progress(
         update == jnp.asarray(config["NUM_UPDATES"], dtype=jnp.int32),
     )
     episode_count = jnp.sum(returned_episode)
-    completed_returns = jnp.where(returned_episode, returned_episode_returns, 0.0)
-    avg_return = jnp.sum(completed_returns) / jnp.maximum(episode_count, 1)
-    avg_return = jnp.where(episode_count > 0, avg_return, jnp.nan)
+    avg_return = jnp.mean(returned_episode_returns)
     completed_timesteps = jnp.minimum(
         update * config["NUM_STEPS"] * config["NUM_ENVS"],
         jnp.asarray(config["TOTAL_TIMESTEPS"], dtype=jnp.int32),

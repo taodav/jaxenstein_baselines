@@ -96,24 +96,40 @@ def _mean_or_nan(values: np.ndarray) -> float:
     return float(np.nan) if values.size == 0 else float(np.nanmean(values))
 
 
-def _flatten_logged_run_values(values: np.ndarray) -> np.ndarray:
+def _logged_update_values(values: np.ndarray) -> np.ndarray:
     values = np.asarray(values, dtype=np.float64)
     if values.ndim == 0:
         return values.reshape(1)
     if values.ndim == 1:
         return values
-    return values.mean(axis=-1).reshape(-1)
+    if values.ndim == 2:
+        return values.mean(axis=1)
+    return values.mean(axis=(-2, -1))
 
 
 def _logged_metric_runs(metric: np.ndarray) -> np.ndarray:
     metric = np.asarray(metric, dtype=np.float64)
     if metric.ndim < 2:
         raise ValueError("Expected metric with a leading run axis and at least one logged axis.")
-    return np.stack([_flatten_logged_run_values(metric[run_idx]) for run_idx in range(metric.shape[0])])
+    return np.stack([_logged_update_values(metric[run_idx]) for run_idx in range(metric.shape[0])])
+
+
+def _logged_update_numbers(num_updates: int, update_log_freq: int) -> np.ndarray:
+    starts = np.arange(0, num_updates, update_log_freq, dtype=np.int64)
+    return np.minimum(starts + update_log_freq - 1, num_updates - 1) + 1
 
 
 def _timesteps_from_metrics(metrics: dict[str, Any], values: np.ndarray, config: dict[str, Any]) -> np.ndarray:
     num_points = values.shape[1]
+    num_updates = int(config.get("NUM_UPDATES", config.get("num_updates", 0)) or 0)
+    update_log_freq = int(config.get("UPDATE_LOG_FREQ", config.get("update_log_freq", 1)) or 1)
+    num_steps = int(config.get("NUM_STEPS", config.get("num_steps", 1)) or 1)
+    num_envs = int(config.get("NUM_ENVS", config.get("num_envs", 1)) or 1)
+    if num_updates > 0 and update_log_freq > 0:
+        updates = _logged_update_numbers(num_updates, update_log_freq)
+        if updates.shape[0] == num_points:
+            return updates.astype(np.float64) * num_steps * num_envs
+
     if "timestep" not in metrics:
         return np.arange(num_points, dtype=np.float64)
     timestep = np.asarray(metrics["timestep"], dtype=np.float64)
@@ -121,7 +137,6 @@ def _timesteps_from_metrics(metrics: dict[str, Any], values: np.ndarray, config:
         return np.arange(num_points, dtype=np.float64)
     x_runs = _logged_metric_runs(timestep)
     x = x_runs[0]
-    num_envs = int(config.get("NUM_ENVS", config.get("num_envs", 1)))
     if x.shape[0] == num_points:
         return x * num_envs
     return np.arange(num_points, dtype=np.float64)
@@ -157,6 +172,7 @@ def _sidecar_run_summary(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
         hparams.setdefault("algorithm", payload["algorithm"])
     elif isinstance(config.get("algorithm"), str):
         hparams.setdefault("algorithm", config["algorithm"])
+    hparams = normalize_hparams({"args": hparams, "algorithm": hparams.get("algorithm")})
 
     done = np.asarray(metrics["returned_episode"], dtype=bool)
     completed_returns = [
@@ -170,7 +186,8 @@ def _sidecar_run_summary(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "path": str(path),
         "algorithm": hparams.get("algorithm", config.get("algorithm")),
-        "hparams": normalize_hparams({"args": hparams, "algorithm": hparams.get("algorithm")}),
+        "hparams": hparams,
+        "hyperparams": hparams,
         "timesteps": timesteps,
         "returns": returns,
         "discounted_returns": discounted_returns,
@@ -198,10 +215,12 @@ def _json_run_summary(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     score_values = _last_fraction(returns)
     score = _mean_or_nan(score_values)
     discounted_score = _mean_or_nan(_last_fraction(discounted_returns))
+    hparams = normalize_hparams(payload)
     return {
         "path": str(path),
         "algorithm": payload.get("algorithm"),
-        "hparams": normalize_hparams(payload),
+        "hparams": hparams,
+        "hyperparams": hparams,
         "timesteps": timesteps,
         "returns": returns,
         "discounted_returns": discounted_returns,

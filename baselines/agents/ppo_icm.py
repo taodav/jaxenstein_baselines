@@ -575,9 +575,7 @@ def make_train(config: dict[str, Any]):
             )
             if config.get("DEBUG", False):
                 episode_count = jnp.sum(traj_batch.returned_episode)
-                completed_returns = jnp.where(traj_batch.returned_episode, traj_batch.returned_episode_return, 0.0)
-                avg_return = jnp.sum(completed_returns) / jnp.maximum(episode_count, 1)
-                avg_return = jnp.where(episode_count > 0, avg_return, jnp.nan)
+                avg_return = jnp.mean(traj_batch.returned_episode_return)
                 jax.debug.callback(
                     debug_update_callback,
                     seed_index,
@@ -705,13 +703,16 @@ def build_logs(out: dict[str, Any], config: dict[str, Any], update_log_freq: int
     logs = []
     for update_idx, update in enumerate(logged_update_numbers(config["NUM_UPDATES"], update_log_freq)):
         done = returned_episode[:, update_idx]
+        update_returns = returned_episode_returns[:, update_idx]
+        update_discounted_returns = returned_discounted_episode_returns[:, update_idx]
+        update_lengths = returned_episode_lengths[:, update_idx]
         row = {
             "update": int(update),
             "timesteps_per_seed": int(update) * config["NUM_STEPS"] * config["NUM_ENVS"],
             "episodes": int(done.sum()),
-            "ep_rew_mean": mean_or_none(returned_episode_returns[:, update_idx][done]),
-            "ep_discounted_rew_mean": mean_or_none(returned_discounted_episode_returns[:, update_idx][done]),
-            "ep_len_mean": mean_or_none(returned_episode_lengths[:, update_idx][done]),
+            "ep_rew_mean": mean_or_none(update_returns),
+            "ep_discounted_rew_mean": mean_or_none(update_discounted_returns),
+            "ep_len_mean": mean_or_none(update_lengths),
             "reward_i": float(np.asarray(metrics["reward_i"])[:, update_idx].mean()),
             "reward_e": float(np.asarray(metrics["reward_e"])[:, update_idx].mean()),
         }

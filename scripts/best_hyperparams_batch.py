@@ -22,8 +22,7 @@ def main() -> None:
         output_path, payload = save_best_hyperparams(artifact_dir, output_name=args.output_name)
         print(f"Saved best hyperparameters to {output_path}")
         print(f"  experiment: {artifact_dir.name}")
-        print(f"  best undiscounted: {payload['best_undiscounted']['hparams']}")
-        print(f"  best discounted: {payload['best_discounted']['hparams']}")
+        print(f"  best discounted: {payload['best_discounted']['hyperparams']}")
 
 
 if __name__ == "__main__":
