@@ -33,9 +33,6 @@ cuda12 = [
 tpu = [
     "jax[tpu]>=0.6.2; sys_platform == 'linux'",
 ]
-brax = [
-    "brax>=0.12.1",
-]
 dev = [
     "pytest>=8.4.1",
 ]

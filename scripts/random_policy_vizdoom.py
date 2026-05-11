@@ -28,6 +28,7 @@ class RolloutStats:
     episodes: int
     total_reward: float
     elapsed_s: float
+    observation_checksum: int
     saved_gif_path: Path | None = None
 
     @property
@@ -109,7 +110,7 @@ def make_vizdoom_env(env_name: str, render: bool) -> Any:
     )
 
 
-def make_recording_vizdoom_env(env_name: str, render: bool, image_size: int) -> Any:
+def make_observation_vizdoom_env(env_name: str, render: bool, image_size: int) -> Any:
     env = make_vizdoom_env(env_name, render)
     env = screen_only_observation(env)
     return resize_image_observation(env, image_size)
@@ -124,6 +125,10 @@ def random_action_sampler(action_space: Any, rng: np.random.Generator):
     return sample
 
 
+def observation_checksum(observation: Any) -> int:
+    return int(np.asarray(observation, dtype=np.uint32).sum(dtype=np.uint32))
+
+
 def run_random_policy(
     env_name: str,
     steps: int,
@@ -134,26 +139,26 @@ def run_random_policy(
     image_size: int,
 ) -> RolloutStats:
     rng = np.random.default_rng(seed)
-    if save_gif is None:
-        env = make_vizdoom_env(env_name, render)
-    else:
-        env = make_recording_vizdoom_env(env_name, render, image_size)
+    env = make_observation_vizdoom_env(env_name, render, image_size)
     action = random_action_sampler(env.action_space, rng)
     recorder = ObservationGifRecorder(save_gif, fps=gif_fps)
 
     total_reward = 0.0
     episodes = 0
     completed_steps = 0
+    checksum = 0
 
     try:
         observation, _ = env.reset(seed=seed)
         recorder.capture(observation)
+        checksum += observation_checksum(observation)
         started = time.perf_counter()
         while completed_steps < steps:
             observation, reward, terminated, truncated, _ = env.step(action())
             completed_steps += 1
             total_reward += float(reward)
             recorder.capture(observation)
+            checksum += observation_checksum(observation)
 
             if terminated or truncated:
                 episodes += 1
@@ -162,6 +167,7 @@ def run_random_policy(
                     next_seed = seed + episodes
                 observation, _ = env.reset(seed=next_seed)
                 recorder.capture(observation)
+                checksum += observation_checksum(observation)
 
         elapsed = time.perf_counter() - started
     finally:
@@ -174,6 +180,7 @@ def run_random_policy(
         episodes=episodes,
         total_reward=total_reward,
         elapsed_s=elapsed,
+        observation_checksum=checksum,
         saved_gif_path=saved_gif_path,
     )
 
@@ -227,8 +234,8 @@ def make_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_IMAGE_SIZE,
         help=(
-            "Image size used for --save-gif observations. Use 0 to keep the "
-            "environment's native screen size."
+            "Square screen-only observation size used for timing and GIFs. "
+            "Use 0 to keep ViZDoom's native screen size."
         ),
     )
     return parser
@@ -256,6 +263,7 @@ def main() -> None:
     print(f"steps: {stats.steps}")
     print(f"episodes_finished: {stats.episodes}")
     print(f"total_reward: {stats.total_reward:.6f}")
+    print(f"observation_checksum: {stats.observation_checksum}")
     if stats.saved_gif_path is not None:
         print(f"saved_gif: {stats.saved_gif_path}")
     print(f"elapsed_s: {stats.elapsed_s:.6f}")
