@@ -28,6 +28,7 @@ def base_args() -> dict:
         "action_concat": True,
         "steps_log_freq": 16,
         "update_log_freq": 40,
+        "progress_log_freq": 40,
     }
 
 

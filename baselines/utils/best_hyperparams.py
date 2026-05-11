@@ -10,6 +10,7 @@ import numpy as np
 EXCLUDED_HPARAM_KEYS = {
     "debug",
     "num_seeds",
+    "progress_log_freq",
     "results_path",
     "run_dir",
     "run_tag",

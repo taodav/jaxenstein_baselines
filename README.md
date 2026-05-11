@@ -53,6 +53,8 @@ Each JAXENSTEIN run writes a compact `results.json` plus a `results.npy` sidecar
 with the po_exploration-style payload: `config`, raw logged `metrics`, and
 per-seed `summary` entries. Use `--steps-log-freq` to subsample rollout steps
 within a logged update and `--update-log-freq` to subsample training updates.
+Progress is printed independently of `--debug`; use `--progress-log-freq` to
+control how many updates elapse between percent-finished messages.
 The logged metrics include both `returned_episode_returns` and
 `returned_discounted_episode_returns`.
 

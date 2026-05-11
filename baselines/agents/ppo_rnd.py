@@ -34,6 +34,7 @@ from baselines.agents.common import (
     make_initial_observation,
     make_logged_jaxenstein_env,
     make_next_observation,
+    maybe_emit_progress,
     maze_names,
     mean_or_none,
     ppo_losses,
@@ -327,9 +328,17 @@ def make_train(config: dict[str, Any]):
                 "loss": loss_info,
                 "intrinsic_reward": traj_batch.intrinsic_reward.mean(),
             }
+            maybe_emit_progress(
+                config,
+                seed_index,
+                update_idx,
+                traj_batch.returned_episode,
+                traj_batch.returned_episode_return,
+            )
             if config.get("DEBUG", False):
                 episode_count = jnp.sum(traj_batch.returned_episode)
-                avg_return = jnp.sum(traj_batch.returned_episode_return) / jnp.maximum(episode_count, 1)
+                completed_returns = jnp.where(traj_batch.returned_episode, traj_batch.returned_episode_return, 0.0)
+                avg_return = jnp.sum(completed_returns) / jnp.maximum(episode_count, 1)
                 avg_return = jnp.where(episode_count > 0, avg_return, jnp.nan)
                 jax.debug.callback(
                     debug_update_callback,
@@ -399,6 +408,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--intrinsic-advantage-coef", type=float, default=1.0)
     parser.add_argument("--steps-log-freq", type=int, default=1)
     parser.add_argument("--update-log-freq", type=int, default=1)
+    parser.add_argument("--progress-log-freq", type=int, default=1)
     parser.add_argument("--debug", action="store_true")
     return parser
 
@@ -442,6 +452,7 @@ def args_to_config(args: argparse.Namespace) -> dict[str, Any]:
         "INTRINSIC_ADVANTAGE_COEF": args.intrinsic_advantage_coef,
         "STEPS_LOG_FREQ": args.steps_log_freq,
         "UPDATE_LOG_FREQ": args.update_log_freq,
+        "PROGRESS_LOG_FREQ": args.progress_log_freq,
         "NUM_SEEDS": args.num_seeds,
         "DEBUG": args.debug,
     }
@@ -516,6 +527,7 @@ def save_results(
                 "envs_per_update": config["NUM_ENVS"],
                 "steps_log_freq": args.steps_log_freq,
                 "update_log_freq": args.update_log_freq,
+                "progress_log_freq": args.progress_log_freq,
                 "completed_timesteps_per_seed": config["COMPLETED_TIMESTEPS"],
                 "aggregate_completed_timesteps": config["COMPLETED_TIMESTEPS"] * args.num_seeds,
                 "metrics_path": str(metrics_path),

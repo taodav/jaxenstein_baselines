@@ -94,6 +94,80 @@ def debug_update_callback(
     )
 
 
+def progress_update_callback(
+    seed_index: Any,
+    num_seeds: Any,
+    update: Any,
+    num_updates: Any,
+    completed_timesteps: Any,
+    total_timesteps: Any,
+    avg_return: Any,
+    episodes: Any,
+) -> None:
+    seed_index_i = int(np.asarray(seed_index))
+    num_seeds_i = int(np.asarray(num_seeds))
+    update_i = int(np.asarray(update))
+    num_updates_i = int(np.asarray(num_updates))
+    completed_timesteps_i = int(np.asarray(completed_timesteps))
+    total_timesteps_i = int(np.asarray(total_timesteps))
+    avg_return_f = float(np.asarray(avg_return))
+    episodes_i = int(np.asarray(episodes))
+
+    percent_finished = 100.0 * completed_timesteps_i / max(total_timesteps_i, 1)
+    seed_prefix = f"seed={seed_index_i} " if num_seeds_i > 1 else ""
+    message = (
+        f"{seed_prefix}[progress] {percent_finished:5.1f}% "
+        f"({completed_timesteps_i}/{total_timesteps_i} timesteps, "
+        f"update {update_i}/{num_updates_i})"
+    )
+    if episodes_i > 0 and np.isfinite(avg_return_f):
+        message += f", avg_return={avg_return_f:.3f}, episodes={episodes_i}"
+    else:
+        message += f", episodes={episodes_i}"
+    print(message, flush=True)
+
+
+def maybe_emit_progress(
+    config: dict[str, Any],
+    seed_index: jax.Array,
+    update_idx: jax.Array,
+    returned_episode: jax.Array,
+    returned_episode_returns: jax.Array,
+) -> None:
+    progress_log_freq = max(1, int(config.get("PROGRESS_LOG_FREQ", config.get("UPDATE_LOG_FREQ", 1))))
+
+    update = update_idx + 1
+    should_log = jnp.logical_or(
+        (update % progress_log_freq) == 0,
+        update == jnp.asarray(config["NUM_UPDATES"], dtype=jnp.int32),
+    )
+    episode_count = jnp.sum(returned_episode)
+    completed_returns = jnp.where(returned_episode, returned_episode_returns, 0.0)
+    avg_return = jnp.sum(completed_returns) / jnp.maximum(episode_count, 1)
+    avg_return = jnp.where(episode_count > 0, avg_return, jnp.nan)
+    completed_timesteps = jnp.minimum(
+        update * config["NUM_STEPS"] * config["NUM_ENVS"],
+        jnp.asarray(config["TOTAL_TIMESTEPS"], dtype=jnp.int32),
+    )
+
+    def emit(_):
+        jax.debug.callback(
+            progress_update_callback,
+            seed_index,
+            jnp.asarray(config.get("NUM_SEEDS", 1), dtype=jnp.int32),
+            update,
+            jnp.asarray(config["NUM_UPDATES"], dtype=jnp.int32),
+            completed_timesteps,
+            jnp.asarray(config["TOTAL_TIMESTEPS"], dtype=jnp.int32),
+            avg_return,
+            episode_count,
+            ordered=True,
+        )
+        return None
+
+    jax.lax.cond(should_log, emit, lambda _: None, operand=None)
+
+
 def maze_names() -> list[str]:
     from jes.maps import MAPS_BY_NAME
 
@@ -506,6 +580,7 @@ RESULT_HPARAM_EXCLUDED_KEYS = {
     "debug",
     "num_seeds",
     "results_path",
+    "progress_log_freq",
     "run_dir",
     "run_tag",
     "seed",
@@ -548,6 +623,7 @@ def results_payload_config(config: dict[str, Any], args: Any, algorithm: str) ->
             "steps_log_freq": getattr(args, "steps_log_freq", 1),
             "update_log_freq": getattr(args, "update_log_freq", 1),
             "updates_log_freq": getattr(args, "update_log_freq", 1),
+            "progress_log_freq": getattr(args, "progress_log_freq", 1),
         }
     )
     return payload
