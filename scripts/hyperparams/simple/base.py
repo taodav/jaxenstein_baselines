@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-MAZE = "key-door"
+MAZE = "simple"
 DEFAULT_TOTAL_TIMESTEPS = 5_000_000
 DEFAULT_NUM_SEEDS = 3
 DEFAULT_NUM_ENVS = 64
