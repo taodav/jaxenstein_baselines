@@ -172,23 +172,43 @@ def maze_names() -> list[str]:
     return sorted(MAPS_BY_NAME)
 
 
+def default_maze_gamma(maze_name: str) -> float:
+    from jes.maps import DEFAULT_DISCOUNT_GAMMA, MAP_DISCOUNT_GAMMAS_BY_NAME
+
+    return float(MAP_DISCOUNT_GAMMAS_BY_NAME.get(maze_name, DEFAULT_DISCOUNT_GAMMA))
+
+
 def make_jaxenstein_env(maze_name: str, image_size: int) -> Any:
     from jes import RayMazeEnv
-    from jes.maps import MAP_EPISODE_HORIZONS_BY_NAME, MAP_RENDER_KWARGS_BY_NAME, MAPS_BY_NAME
+    from jes.maps import (
+        MAP_EPISODE_HORIZONS_BY_NAME,
+        MAP_DISCOUNT_GAMMAS_BY_NAME,
+        MAP_RENDER_KWARGS_BY_NAME,
+        MAP_REWARD_KWARGS_BY_NAME,
+        MAPS_BY_NAME,
+    )
 
-    render_kwargs = dict(MAP_RENDER_KWARGS_BY_NAME.get(maze_name, {}))
-    render_kwargs.update(img_h=image_size, img_w=image_size)
+    env_kwargs = dict(MAP_RENDER_KWARGS_BY_NAME.get(maze_name, {}))
+    env_kwargs.update(MAP_REWARD_KWARGS_BY_NAME.get(maze_name, {}))
+    env_kwargs.update(img_h=image_size, img_w=image_size)
     if maze_name in MAP_EPISODE_HORIZONS_BY_NAME:
-        render_kwargs["episode_horizons"] = MAP_EPISODE_HORIZONS_BY_NAME[maze_name]
-    return RayMazeEnv.from_ascii([MAPS_BY_NAME[maze_name]], **render_kwargs)
+        env_kwargs["episode_horizons"] = MAP_EPISODE_HORIZONS_BY_NAME[maze_name]
+    if maze_name in MAP_DISCOUNT_GAMMAS_BY_NAME:
+        env_kwargs["gamma"] = MAP_DISCOUNT_GAMMAS_BY_NAME[maze_name]
+    return RayMazeEnv.from_ascii([MAPS_BY_NAME[maze_name]], **env_kwargs)
 
 
-def make_logged_jaxenstein_env(maze_name: str, image_size: int, gamma: float) -> Any:
+def make_logged_jaxenstein_env(
+    maze_name: str,
+    image_size: int,
+    gamma: float | None = None,
+) -> Any:
     from baselines.wrappers import JaxensteinGymnaxWrapper, LogWrapper
 
+    env = JaxensteinGymnaxWrapper(make_jaxenstein_env(maze_name, image_size))
     return LogWrapper(
-        JaxensteinGymnaxWrapper(make_jaxenstein_env(maze_name, image_size)),
-        gamma=gamma,
+        env,
+        gamma=env.gamma if gamma is None else gamma,
     )
 
 

@@ -25,6 +25,7 @@ from baselines.agents.common import (
     build_results_payload,
     calculate_gae,
     debug_update_callback,
+    default_maze_gamma,
     format_duration,
     init_hstate,
     logged_update_numbers,
@@ -289,7 +290,12 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--n-steps", type=int, default=128)
     parser.add_argument("--n-epochs", type=int, default=10)
-    parser.add_argument("--gamma", type=float, default=0.99)
+    parser.add_argument(
+        "--gamma",
+        type=float,
+        default=None,
+        help="Discount factor. Defaults to the maze-specific Jaxenstein value.",
+    )
     parser.add_argument("--gae-lambda", type=float, default=0.95)
     parser.add_argument("--clip-range", type=float, default=0.2)
     parser.add_argument("--ent-coef", type=float, default=0.0)
@@ -317,13 +323,14 @@ def resolve_run_dir(args: argparse.Namespace) -> Path:
 
 
 def args_to_config(args: argparse.Namespace) -> dict[str, Any]:
+    gamma = default_maze_gamma(args.maze) if args.gamma is None else args.gamma
     return {
         "LR": args.learning_rate,
         "NUM_ENVS": args.n_envs,
         "NUM_STEPS": args.n_steps,
         "TOTAL_TIMESTEPS": args.total_timesteps,
         "UPDATE_EPOCHS": args.n_epochs,
-        "GAMMA": args.gamma,
+        "GAMMA": gamma,
         "GAE_LAMBDA": args.gae_lambda,
         "CLIP_RANGE": args.clip_range,
         "ENT_COEF": args.ent_coef,
