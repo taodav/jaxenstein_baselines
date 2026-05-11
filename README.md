@@ -29,9 +29,55 @@ JAXENSTEIN baseline:
   --study-name craftax_worker_scaling
 ```
 
+Simplified intrinsic-reward variants use the same JAXENSTEIN runner shape:
+
+```bash
+.venv/bin/python -m baselines.ppo_rnd \
+  --maze my-way-home \
+  --total-timesteps 1000000 \
+  --n-envs 8 \
+  --num-seeds 1
+
+.venv/bin/python -m baselines.ppo_icm \
+  --maze my-way-home \
+  --total-timesteps 1000000 \
+  --n-envs 8 \
+  --num-seeds 1
+```
+
+Pass `--action-concat` to condition the policy and intrinsic-reward models on
+the previous one-hot action. The action vector is concatenated after the image
+convolutional encoder, not to raw pixels.
+
+Each JAXENSTEIN run writes a compact `results.json` plus a `results.npy` sidecar
+with the po_exploration-style payload: `config`, raw logged `metrics`, and
+per-seed `summary` entries. Use `--steps-log-freq` to subsample rollout steps
+within a logged update and `--update-log-freq` to subsample training updates.
+The logged metrics include both `returned_episode_returns` and
+`returned_discounted_episode_returns`.
+
+## Experiment Jobs
+
+Hyperparameter configs live under `scripts/hyperparams/<maze>/`. The current
+sets cover `key-door`, `my-way-home`, and `dmlab-static-01`, with PPO, PPO+RND,
+and PPO+ICM configs for each.
+
+```bash
+.venv/bin/python scripts/write_jobs.py scripts/hyperparams/key-door
+.venv/bin/python scripts/best_hyperparams_batch.py results/key-door
+MPLCONFIGDIR=/tmp/mpl .venv/bin/python scripts/plot/plot_env_best_hyperparams.py results/key-door
+```
+
+For launch helpers, see `scripts/launch/README.md`. Use `--dry-run` before
+creating TPU resources:
+
+```bash
+bash scripts/launch/launch_gcp_experiment.sh --dry-run scripts/hyperparams/key-door
+```
+
 With `--study-name`, outputs are nested as
-`<run-dir>/<study-name>/n_envs_<N>/results.json`. For SB3, the model and
-monitor files are saved in that same `n_envs_<N>` directory.
+`<run-dir>/<study-name>/n_envs_<N>/results.json` and `results.npy`. For SB3,
+the model and monitor files are saved in that same `n_envs_<N>` directory.
 
 Craftax-style worker scaling over 1M learning steps:
 

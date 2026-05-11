@@ -6,11 +6,13 @@ from __future__ import annotations
 import argparse
 import csv
 from dataclasses import dataclass
+import importlib
 import math
 import os
 from pathlib import Path
 import shutil
 import statistics
+import sys
 import tempfile
 
 
@@ -23,7 +25,7 @@ METRIC_LABELS = {
     "elapsed_s": r"Rollout elapsed seconds",
     "process_wall_s": r"Process wall seconds",
 }
-COLORS = {
+FALLBACK_FRAMEWORK_COLORS = {
     "miniworld": "#4C78A8",
     "vizdoom": "#F58518",
     "jaxenstein": "#54A24B",
@@ -33,6 +35,9 @@ LATEX_BENCHMARK_LABELS = {
     "vizdoom": r"\textsc{ViZDoom}",
     "jaxenstein": r"\textsc{JAXENSTEIN}",
 }
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,20 @@ def configure_matplotlib_text() -> None:
             "ps.fonttype": 42,
         }
     )
+
+
+def framework_colors() -> dict[str, str]:
+    for module_name in ("jes.utils.plot", "baselines.utils.plot"):
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            continue
+
+        colors = getattr(module, "FRAMEWORK_COLORS", None)
+        if isinstance(colors, dict):
+            return {**FALLBACK_FRAMEWORK_COLORS, **colors}
+
+    return FALLBACK_FRAMEWORK_COLORS
 
 
 def output_path_for(input_path: Path, metric: str) -> Path:
@@ -190,6 +209,7 @@ def plot_pdf(
     names = ordered_benchmarks(groups)
     means = [mean(groups[name]) for name in names]
     stds = [std(groups[name]) for name in names]
+    color_map = framework_colors()
 
     fig, ax = plt.subplots(figsize=(8.5, 5.25), constrained_layout=True)
     xs = list(range(len(names)))
@@ -198,7 +218,7 @@ def plot_pdf(
         means,
         yerr=stds,
         capsize=6,
-        color=[COLORS.get(name, "#777777") for name in names],
+        color=[color_map.get(name, "#777777") for name in names],
         edgecolor="#222222",
         linewidth=0.8,
     )
