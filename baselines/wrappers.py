@@ -49,6 +49,38 @@ class JaxensteinGymnaxWrapper(GymnaxWrapper):
         return self._env.step(state, action)
 
 
+class AutoResetEnvWrapper(GymnaxWrapper):
+    """Auto-reset done environments after returning the terminal transition."""
+
+    def __init__(self, env):
+        super().__init__(env)
+
+    @partial(jax.jit, static_argnums=(0,))
+    def reset(self, key, params=None):
+        return self._env.reset(key, params)
+
+    @partial(jax.jit, static_argnums=(0,))
+    def step(self, rng, state, action, params=None):
+        rng, step_rng = jax.random.split(rng)
+        obs_st, state_st, reward, done, info = self._env.step(
+            step_rng,
+            state,
+            action,
+            params,
+        )
+
+        rng, reset_rng = jax.random.split(rng)
+        obs_re, state_re = self._env.reset(reset_rng, params)
+
+        state = jax.tree_util.tree_map(
+            lambda reset_leaf, step_leaf: jax.lax.select(done, reset_leaf, step_leaf),
+            state_re,
+            state_st,
+        )
+        obs = jax.lax.select(done, obs_re, obs_st)
+        return obs, state, reward, done, info
+
+
 @struct.dataclass
 class LogEnvState:
     env_state: environment.EnvState
@@ -88,17 +120,20 @@ class LogWrapper(GymnaxWrapper):
             key, state.env_state, action, params
         )
         new_episode_return = state.episode_returns + reward
-        new_discounted_return = state.discounted_episode_returns + (self.gamma ** state.episode_lengths) * reward
+        new_discounted_episode_return = (
+            state.discounted_episode_returns
+            + (self.gamma ** state.episode_lengths) * reward
+        )
         new_episode_length = state.episode_lengths + 1
         state = LogEnvState(
             env_state=env_state,
             episode_returns=new_episode_return * (1 - done),
-            discounted_episode_returns=new_discounted_return * (1 - done),
+            discounted_episode_returns=new_discounted_episode_return * (1 - done),
             episode_lengths=new_episode_length * (1 - done),
             returned_episode_returns=state.returned_episode_returns * (1 - done)
             + new_episode_return * done,
             returned_discounted_episode_returns=state.returned_discounted_episode_returns * (1 - done)
-            + new_discounted_return * done,
+            + new_discounted_episode_return * done,
             returned_episode_lengths=state.returned_episode_lengths * (1 - done)
             + new_episode_length * done,
             timestep=state.timestep + 1,

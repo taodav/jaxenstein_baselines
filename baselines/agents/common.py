@@ -203,29 +203,15 @@ def make_logged_jaxenstein_env(
     image_size: int,
     gamma: float | None = None,
 ) -> Any:
-    from baselines.wrappers import JaxensteinGymnaxWrapper, LogWrapper
+    from baselines.wrappers import AutoResetEnvWrapper, JaxensteinGymnaxWrapper, LogWrapper
 
     env = JaxensteinGymnaxWrapper(make_jaxenstein_env(maze_name, image_size))
+    log_gamma = env.gamma if gamma is None else gamma
+    env = AutoResetEnvWrapper(env)
     return LogWrapper(
         env,
-        gamma=env.gamma if gamma is None else gamma,
+        gamma=log_gamma,
     )
-
-
-def preserve_logged_timestep(reset_state: Any, stepped_state: Any) -> Any:
-    if hasattr(reset_state, "replace") and hasattr(stepped_state, "timestep"):
-        return reset_state.replace(timestep=stepped_state.timestep)
-    return reset_state
-
-
-def select_done(done: jax.Array, reset_value: Any, step_value: Any) -> Any:
-    def select_leaf(reset_leaf: jax.Array, step_leaf: jax.Array) -> jax.Array:
-        mask = done
-        while mask.ndim < reset_leaf.ndim:
-            mask = mask[..., None]
-        return jnp.where(mask, reset_leaf, step_leaf)
-
-    return jax.tree_util.tree_map(select_leaf, reset_value, step_value)
 
 
 def tree_map_optional(fn, tree):

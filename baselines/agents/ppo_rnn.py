@@ -36,10 +36,8 @@ from baselines.agents.common import (
     maze_names,
     mean_or_none,
     ppo_losses,
-    preserve_logged_timestep,
     run_logged_update_scan,
     save_results_payload,
-    select_done,
     tree_map_optional,
 )
 
@@ -105,7 +103,7 @@ def make_train(config: dict[str, Any]):
         def update_step(runner_state: tuple[Any, ...], update_idx: jax.Array):
             def env_step(runner_state: tuple[Any, ...], _: Any):
                 train_state, env_state, last_obs, last_done, hstate, rng = runner_state
-                rng, action_rng, step_rng, reset_rng = jax.random.split(rng, 4)
+                rng, action_rng, step_rng = jax.random.split(rng, 3)
                 hstate, pi, value = network.apply(train_state.params, hstate, (add_time_axis(last_obs), last_done[None, :]))
                 action = pi.sample(seed=action_rng).squeeze(0)
                 log_prob = pi.log_prob(action).squeeze(0)
@@ -116,12 +114,9 @@ def make_train(config: dict[str, Any]):
                     env_state,
                     action,
                 )
-                reset_obs, reset_state = jax.vmap(env.reset)(jax.random.split(reset_rng, config["NUM_ENVS"]))
-                reset_state = preserve_logged_timestep(reset_state, step_state)
-                raw_obsv = select_done(done, reset_obs, step_obs)
-                env_state = select_done(done, reset_state, step_state)
+                env_state = step_state
                 obsv = make_next_observation(
-                    raw_obsv,
+                    step_obs,
                     action,
                     done,
                     action_concat=config["ACTION_CONCAT"],
