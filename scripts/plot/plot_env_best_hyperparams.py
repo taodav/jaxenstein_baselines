@@ -17,7 +17,8 @@ from baselines.utils.results_layout import iter_latest_artifact_dirs
 
 
 def _default_output_path(env_results_dir: Path, selection: str, metric_name: str) -> Path:
-    return env_results_dir / f"plot_env_best_hyperparams_{selection}_{metric_name}.pdf"
+    del selection, metric_name
+    return env_results_dir / f"{env_results_dir.name}_results.pdf"
 
 
 def _series_sort_key(entry: dict[str, object]) -> tuple[int, str]:

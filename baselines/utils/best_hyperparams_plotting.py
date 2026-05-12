@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -14,10 +15,10 @@ ALGORITHM_LABELS = {
     "ppo_icm": "PPO + ICM",
 }
 ALGORITHM_COLORS = {
-    "ppo_rnn": "#4C78A8",
-    "ppo": "#4C78A8",
-    "ppo_rnd": "#54A24B",
-    "ppo_icm": "#F58518",
+    "ppo_rnn": "#3B6EA8",
+    "ppo": "#3B6EA8",
+    "ppo_rnd": "#2A9D8F",
+    "ppo_icm": "#C44E52",
 }
 ALGORITHM_ORDER = ["ppo_rnn", "ppo", "ppo_rnd", "ppo_icm"]
 SELECTION_KEYS = {"undiscounted": "best_undiscounted", "discounted": "best_discounted"}
@@ -55,6 +56,23 @@ TWO_SIDED_T_95_CRITICAL = {
     29: 2.045,
     30: 2.042,
 }
+PLOT_RC_PARAMS = {
+    "font.family": "serif",
+    "font.size": 16,
+    "axes.titlesize": 20,
+    "axes.labelsize": 18,
+    "xtick.labelsize": 16,
+    "ytick.labelsize": 16,
+    "legend.fontsize": 16,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+}
+
+
+def configure_plot_style() -> None:
+    rc_params = dict(PLOT_RC_PARAMS)
+    rc_params["text.usetex"] = shutil.which("latex") is not None
+    plt.rcParams.update(rc_params)
 
 
 def load_best_payload(path: Path) -> dict[str, Any]:
@@ -169,6 +187,7 @@ def plot_series_entries(
     if error_band not in ERROR_BANDS:
         raise ValueError(f"error_band must be one of {sorted(ERROR_BANDS)}.")
 
+    configure_plot_style()
     fig, ax = plt.subplots(figsize=(8.5, 5.25), constrained_layout=True)
     for entry in entries:
         key = str(entry["algorithm_key"])
@@ -181,24 +200,25 @@ def plot_series_entries(
             y = _run_mean(smoothed_run_values)
         else:
             y = moving_average(np.asarray(entry["values"], dtype=np.float64), smoothing_window)
-        ax.plot(x, y, label=str(entry["label"]), color=color, linewidth=2.0)
+        ax.plot(x, y, label=str(entry["label"]), color=color, linewidth=2.4)
         if error_band != "none" and smoothed_run_values is not None and smoothed_run_values.shape[0] > 1:
             spread = _run_spread(smoothed_run_values, error_band)
-            ax.fill_between(x, y - spread, y + spread, color=color, alpha=0.16, linewidth=0)
+            ax.fill_between(x, y - spread, y + spread, color=color, alpha=0.14, linewidth=0)
         if individual_runs:
             if run_values.ndim == 2:
                 for run_y in run_values:
-                    ax.plot(x, moving_average(run_y, smoothing_window), color=color, alpha=0.18, linewidth=1.0)
+                    ax.plot(x, moving_average(run_y, smoothing_window), color=color, alpha=0.18, linewidth=1.2)
             else:
                 for run in entry.get("all_runs", []):
                     rx = np.asarray(run.get("timesteps", []), dtype=np.float64)
                     ry = moving_average(np.asarray(run.get(METRIC_KEYS[metric_name], []), dtype=np.float64), smoothing_window)
-                    ax.plot(rx, ry, color=color, alpha=0.18, linewidth=1.0)
+                    ax.plot(rx, ry, color=color, alpha=0.18, linewidth=1.2)
 
-    ax.set_xlabel("Timesteps per seed")
+    ax.set_xlabel("Timesteps")
     ax.set_ylabel("Episode return")
     if title:
         ax.set_title(title)
-    ax.grid(True, alpha=0.25)
+    ax.grid(axis="both", linestyle=":", linewidth=0.8, alpha=0.65)
+    ax.set_axisbelow(True)
     ax.legend(frameon=False)
     return fig, ax
