@@ -69,8 +69,11 @@ PLOT_RC_PARAMS = {
 }
 
 
-def configure_plot_style() -> None:
-    rc_params = dict(PLOT_RC_PARAMS)
+def configure_plot_style(*, font_scale: float = 1.0) -> None:
+    rc_params = {
+        key: value * font_scale if key.endswith("size") else value
+        for key, value in PLOT_RC_PARAMS.items()
+    }
     rc_params["text.usetex"] = shutil.which("latex") is not None
     plt.rcParams.update(rc_params)
 
@@ -183,11 +186,12 @@ def plot_series_entries(
     individual_runs: bool = False,
     smoothing_window: int = 1,
     error_band: str = "ci95",
+    font_scale: float = 1.0,
 ):
     if error_band not in ERROR_BANDS:
         raise ValueError(f"error_band must be one of {sorted(ERROR_BANDS)}.")
 
-    configure_plot_style()
+    configure_plot_style(font_scale=font_scale)
     fig, ax = plt.subplots(figsize=(8.5, 5.25), constrained_layout=True)
     for entry in entries:
         key = str(entry["algorithm_key"])

@@ -102,6 +102,7 @@ def main() -> None:
         individual_runs=args.individual_runs,
         smoothing_window=args.smoothing_window,
         error_band=args.error_band,
+        font_scale=1.2,
     )
     output_path = args.output.expanduser().resolve() if args.output is not None else _default_output_path(
         env_results_dir,

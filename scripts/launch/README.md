@@ -11,7 +11,7 @@ uv run python scripts/best_hyperparams_batch.py results/key-door
 MPLCONFIGDIR=/tmp/mpl uv run python scripts/plot/plot_env_best_hyperparams.py results/key-door
 ```
 
-GCP helpers mirror the layout used by `po_exploration`:
+Results are saved in:
 
 ```text
 results/gcp/<maze>/<experiment>/<launch_id>/<experiment>/
