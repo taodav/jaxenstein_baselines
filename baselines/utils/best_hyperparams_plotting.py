@@ -23,6 +23,7 @@ ALGORITHM_COLORS = {
 ALGORITHM_ORDER = ["ppo_rnn", "ppo", "ppo_rnd", "ppo_icm"]
 SELECTION_KEYS = {"undiscounted": "best_undiscounted", "discounted": "best_discounted"}
 METRIC_KEYS = {"undiscounted": "returns", "discounted": "discounted_returns"}
+METRIC_LABELS = {"undiscounted": "Undiscounted Return", "discounted": "Discounted Return"}
 ERROR_BANDS = {"none", "ci95", "sem", "std"}
 TWO_SIDED_T_95_CRITICAL = {
     1: 12.706,
@@ -187,12 +188,15 @@ def plot_series_entries(
     smoothing_window: int = 1,
     error_band: str = "ci95",
     font_scale: float = 1.0,
+    figsize: tuple[float, float] = (8.5, 5.25),
+    show_legend: bool = True,
+    despine: bool = False,
 ):
     if error_band not in ERROR_BANDS:
         raise ValueError(f"error_band must be one of {sorted(ERROR_BANDS)}.")
 
     configure_plot_style(font_scale=font_scale)
-    fig, ax = plt.subplots(figsize=(8.5, 5.25), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=figsize, constrained_layout=True)
     for entry in entries:
         key = str(entry["algorithm_key"])
         color = ALGORITHM_COLORS.get(key, "#777777")
@@ -219,10 +223,14 @@ def plot_series_entries(
                     ax.plot(rx, ry, color=color, alpha=0.18, linewidth=1.2)
 
     ax.set_xlabel("Timesteps")
-    ax.set_ylabel("Episode return")
+    ax.set_ylabel(METRIC_LABELS[metric_name])
     if title:
         ax.set_title(title)
     ax.grid(axis="both", linestyle=":", linewidth=0.8, alpha=0.65)
     ax.set_axisbelow(True)
-    ax.legend(frameon=False)
+    if despine:
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+    if show_legend:
+        ax.legend(frameon=False)
     return fig, ax

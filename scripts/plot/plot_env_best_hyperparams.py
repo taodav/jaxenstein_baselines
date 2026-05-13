@@ -47,6 +47,13 @@ def main() -> None:
     parser.add_argument("--title", type=str, default=None)
     parser.add_argument("--individual-runs", action="store_true")
     parser.add_argument(
+        "--no-legend",
+        action="store_true",
+        help="Do not draw the algorithm legend.",
+    )
+    parser.add_argument("--fig-width", type=float, default=6.0)
+    parser.add_argument("--fig-height", type=float, default=4.2)
+    parser.add_argument(
         "--error-band",
         choices=sorted(ERROR_BANDS),
         default="ci95",
@@ -65,6 +72,8 @@ def main() -> None:
     metric_name = args.metric or args.selection
     if args.smoothing_window < 1:
         raise ValueError("--smoothing-window must be at least 1.")
+    if args.fig_width <= 0.0 or args.fig_height <= 0.0:
+        raise ValueError("--fig-width and --fig-height must be positive.")
 
     artifact_dirs = iter_latest_artifact_dirs(env_results_dir)
     if not artifact_dirs:
@@ -103,6 +112,9 @@ def main() -> None:
         smoothing_window=args.smoothing_window,
         error_band=args.error_band,
         font_scale=1.2,
+        figsize=(args.fig_width, args.fig_height),
+        show_legend=not args.no_legend,
+        despine=True,
     )
     output_path = args.output.expanduser().resolve() if args.output is not None else _default_output_path(
         env_results_dir,
