@@ -27,7 +27,7 @@ class JaxensteinGymnaxWrapper(GymnaxWrapper):
         from jes import NUM_ACTIONS
 
         del params
-        return spaces.Discrete(NUM_ACTIONS)
+        return spaces.Discrete(int(getattr(self._env, "num_actions", NUM_ACTIONS)))
 
     def observation_space(self, params=None) -> spaces.Box:
         del params

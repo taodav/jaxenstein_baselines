@@ -31,6 +31,7 @@ from baselines.agents.common import (
     concat_action_features,
     debug_update_callback,
     default_maze_gamma,
+    env_action_dim,
     format_duration,
     init_hstate,
     logged_update_numbers,
@@ -251,8 +252,6 @@ def encode_icm_sequence(
 
 
 def make_train(config: dict[str, Any]):
-    from jes import NUM_ACTIONS
-
     config = dict(config)
     rollout_size = config["NUM_STEPS"] * config["NUM_ENVS"]
     config["NUM_UPDATES"] = int(np.ceil(config["TOTAL_TIMESTEPS"] / rollout_size))
@@ -262,10 +261,11 @@ def make_train(config: dict[str, Any]):
     config["NUM_MINIBATCHES"] = config["NUM_ENVS"]
 
     env = make_logged_jaxenstein_env(config["MAZE"], config["IMAGE_SIZE"], config["GAMMA"])
+    action_dim = env_action_dim(env)
 
     def train(rng: jax.Array, seed_index: jax.Array = jnp.asarray(0, dtype=jnp.int32)) -> dict[str, Any]:
         network = ActorCriticRNN(
-            NUM_ACTIONS,
+            action_dim,
             config["CNN_FEATURES_DIM"],
             config["GRU_HIDDEN_SIZE"],
             condition_on_prev_action=config["ACTION_CONCAT"],
@@ -276,17 +276,17 @@ def make_train(config: dict[str, Any]):
             condition_on_prev_action=config["ACTION_CONCAT"],
         )
         forward = ICMForward(
-            NUM_ACTIONS,
+            action_dim,
             config["ICM_LATENT_SIZE"],
             config["ICM_HIDDEN_SIZE"],
             config["ICM_NUM_LAYERS"],
         )
-        inverse = ICMInverse(NUM_ACTIONS, config["ICM_HIDDEN_SIZE"], config["ICM_NUM_LAYERS"])
+        inverse = ICMInverse(action_dim, config["ICM_HIDDEN_SIZE"], config["ICM_NUM_LAYERS"])
 
         init_obs = make_initial_observation(
             jnp.zeros((config["NUM_ENVS"], config["IMAGE_SIZE"], config["IMAGE_SIZE"], 3), dtype=jnp.uint8),
             action_concat=config["ACTION_CONCAT"],
-            action_dim=NUM_ACTIONS,
+            action_dim=action_dim,
         )
         init_done = jnp.zeros((1, config["NUM_ENVS"]), dtype=bool)
         init_hidden = ICMHiddenState(
@@ -318,7 +318,7 @@ def make_train(config: dict[str, Any]):
 
         rng, reset_rng = jax.random.split(rng)
         raw_obs, env_state = jax.vmap(env.reset)(jax.random.split(reset_rng, config["NUM_ENVS"]))
-        obsv = make_initial_observation(raw_obs, action_concat=config["ACTION_CONCAT"], action_dim=NUM_ACTIONS)
+        obsv = make_initial_observation(raw_obs, action_concat=config["ACTION_CONCAT"], action_dim=action_dim)
 
         def update_step(runner_state: tuple[Any, ...], update_idx: jax.Array):
             def env_step(runner_state: tuple[Any, ...], _: Any):
@@ -353,7 +353,7 @@ def make_train(config: dict[str, Any]):
                     action,
                     done,
                     action_concat=config["ACTION_CONCAT"],
-                    action_dim=NUM_ACTIONS,
+                    action_dim=action_dim,
                 )
 
                 _, latent_next_obs = encode_icm_step(

@@ -167,9 +167,9 @@ def maybe_emit_progress(
 
 
 def maze_names() -> list[str]:
-    from jes.maps import MAPS_BY_NAME
+    from jes.maps import HEALTH_GATHERING_MAPS_BY_NAME, MAPS_BY_NAME
 
-    return sorted(MAPS_BY_NAME)
+    return sorted(set(MAPS_BY_NAME) | set(HEALTH_GATHERING_MAPS_BY_NAME))
 
 
 def default_maze_gamma(maze_name: str) -> float:
@@ -178,15 +178,33 @@ def default_maze_gamma(maze_name: str) -> float:
     return float(MAP_DISCOUNT_GAMMAS_BY_NAME.get(maze_name, DEFAULT_DISCOUNT_GAMMA))
 
 
+def env_action_dim(env: Any) -> int:
+    from jes import NUM_ACTIONS
+
+    return int(getattr(env, "num_actions", NUM_ACTIONS))
+
+
 def make_jaxenstein_env(maze_name: str, image_size: int) -> Any:
-    from jes import RayMazeEnv
+    from jes import HealthGatheringEnv, RayMazeEnv
     from jes.maps import (
+        DEFAULT_DISCOUNT_GAMMA,
+        HEALTH_GATHERING_EPISODE_HORIZONS_BY_NAME,
+        HEALTH_GATHERING_MAPS_BY_NAME,
+        HEALTH_GATHERING_RENDER_KWARGS_BY_NAME,
         MAP_EPISODE_HORIZONS_BY_NAME,
         MAP_DISCOUNT_GAMMAS_BY_NAME,
         MAP_RENDER_KWARGS_BY_NAME,
         MAP_REWARD_KWARGS_BY_NAME,
         MAPS_BY_NAME,
     )
+
+    if maze_name in HEALTH_GATHERING_MAPS_BY_NAME:
+        env_kwargs = dict(HEALTH_GATHERING_RENDER_KWARGS_BY_NAME.get(maze_name, {}))
+        env_kwargs.update(img_h=image_size, img_w=image_size)
+        if maze_name in HEALTH_GATHERING_EPISODE_HORIZONS_BY_NAME:
+            env_kwargs["episode_horizons"] = HEALTH_GATHERING_EPISODE_HORIZONS_BY_NAME[maze_name]
+        env_kwargs["gamma"] = MAP_DISCOUNT_GAMMAS_BY_NAME.get(maze_name, DEFAULT_DISCOUNT_GAMMA)
+        return HealthGatheringEnv.from_ascii([HEALTH_GATHERING_MAPS_BY_NAME[maze_name]], **env_kwargs)
 
     env_kwargs = dict(MAP_RENDER_KWARGS_BY_NAME.get(maze_name, {}))
     env_kwargs.update(MAP_REWARD_KWARGS_BY_NAME.get(maze_name, {}))
